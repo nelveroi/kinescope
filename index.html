@@ -765,7 +765,7 @@
         </label>
         <textarea id="message-input" class="message-input" rows="2" maxlength="48" spellcheck="false" autocomplete="off" aria-describedby="message-hint">NO SIGNAL
 ВИДИМАЯ МУЗЫКА</textarea>
-        <p id="message-hint" class="control-hint">Each line is a phrase. Phrases appear in order and stop at the last one.</p>
+        <p id="message-hint" class="control-hint">Each line is a phrase. Phrases loop in order.</p>
       </div>
 
       <div class="control-group">
@@ -1286,8 +1286,7 @@
         if (phrases.length <= 1) return;
         phraseTimer = window.setTimeout(() => {
           phraseTimer = 0;
-          if (activePhraseIndex >= phrases.length - 1) return;
-          activePhraseIndex += 1;
+          activePhraseIndex = (activePhraseIndex + 1) % phrases.length;
           updateCircle();
           schedulePhrase();
         }, PHRASE_DELAY);
