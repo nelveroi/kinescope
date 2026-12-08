@@ -1035,13 +1035,7 @@
           uResolution: { value: new THREE.Vector2(1, 1) },
           uGlitch: { value: state.glitch },
           uScanlines: { value: state.scanlines },
-          uCurvature: { value: 0.042 },
-          uBallCenter: { value: new THREE.Vector2(0.5, 0.5) },
-          uBallRadius: { value: 0.15 },
-          uFilmColorA: { value: new THREE.Color(colorCss(getBaseColor())) },
-          uFilmColorB: { value: new THREE.Color(colorCss(getComplementColor())) },
-          uTrailCenters: { value: Array.from({ length: TRAIL_COUNT }, () => new THREE.Vector2(0.5, 0.5)) },
-          uTrailStrength: { value: [0.2, 0.15, 0.1, 0.065, 0.04, 0.02] }
+          uCurvature: { value: 0.042 }
         },
         vertexShader: `
           varying vec2 vUv;
@@ -1059,12 +1053,6 @@
           uniform float uGlitch;
           uniform float uScanlines;
           uniform float uCurvature;
-          uniform vec2 uBallCenter;
-          uniform float uBallRadius;
-          uniform vec3 uFilmColorA;
-          uniform vec3 uFilmColorB;
-          uniform vec2 uTrailCenters[6];
-          uniform float uTrailStrength[6];
 
           float hash21(vec2 p) {
             p = fract(p * vec2(123.34, 456.21));
@@ -1085,28 +1073,7 @@
             float microJitter = (hash21(vec2(frame, 7.0)) - 0.5) * 0.0018 * uGlitch;
             uv.x += rowShift + microJitter;
 
-            vec2 centerP = uBallCenter * 2.0 - 1.0;
-            vec2 filmCenter = (centerP * (1.0 + uCurvature * dot(centerP, centerP))) * 0.5 + 0.5;
-            vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
-            vec2 filmDelta = (uv - filmCenter) * aspect;
-            float filmRadius = length(filmDelta);
-            float filmAngle = atan(filmDelta.y, filmDelta.x);
-            float radius = max(uBallRadius, 0.02);
-            float liquidWarp = sin(filmAngle * 3.0 - uTime * 0.42 + sin(filmAngle * 5.0 + uTime * 0.19) * 1.4) * 0.018
-              + sin(filmAngle * 7.0 + uTime * 0.31) * 0.011
-              + sin(filmAngle * 13.0 - uTime * 0.23) * 0.006;
-            float liquidRadius = radius * (1.0 + liquidWarp);
-            float ringDistance = filmRadius - liquidRadius;
-            float thickness = radius * (0.052 + 0.009 * sin(filmAngle * 4.0 + uTime * 0.37));
-            float ringMask = exp(-pow(ringDistance / thickness, 2.0));
-            float aura = exp(-pow(ringDistance / (radius * 0.115), 2.0)) * 0.22;
-            float lens = exp(-pow(ringDistance / (radius * 0.055), 2.0));
-            float ripple = sin(filmAngle * 11.0 - uTime * 0.85 + sin(filmAngle * 4.0 + uTime * 0.22) * 1.8);
-            vec2 radial = filmDelta / max(filmRadius, 0.0001);
-            vec2 tangent = vec2(-radial.y, radial.x);
-            vec2 opticalOffset = (radial / aspect) * lens * (0.0008 + radius * 0.004) * ripple;
-            opticalOffset += (tangent / aspect) * lens * (0.0004 + radius * 0.002) * sin(filmAngle * 6.0 + uTime * 0.6);
-            vec2 sampleUv = clamp(uv + opticalOffset, vec2(0.001), vec2(0.999));
+            vec2 sampleUv = clamp(uv, vec2(0.001), vec2(0.999));
 
             vec2 aberration = p * (0.00075 + interference * 0.0032) * (0.35 + r2);
             vec3 color;
@@ -1124,38 +1091,6 @@
             glow += texture2D(uDiffuse, uv - vec2(0.0, texel.y * 3.0)).rgb;
             glow *= 0.25;
             color += max(glow - 0.22, 0.0) * 0.32 * inside;
-
-            float filmWave = sin(
-              ringDistance * 920.0 + filmAngle * 6.0 - uTime * 1.5
-              + sin(filmAngle * 4.0 + uTime * 0.24) * 2.4
-            );
-            float filmMix = smoothstep(0.05, 0.95, filmWave * 0.5 + 0.5);
-            float filament = pow(
-              0.5 + 0.5 * sin(ringDistance * 1460.0 - filmAngle * 8.0 + uTime * 0.72),
-              12.0
-            );
-            vec3 filmColor = mix(uFilmColorA, uFilmColorB, filmMix);
-            float ringPulse = 0.82 + 0.18 * sin(filmAngle * 2.0 - uTime * 0.45);
-            color += filmColor * (ringMask * (0.14 + filament * 0.58) + aura * 0.12) * ringPulse;
-            color += filmColor * lens * 0.028;
-
-            for (int i = 1; i < 6; i++) {
-              float trailIndex = float(i);
-              vec2 trailP = uTrailCenters[i] * 2.0 - 1.0;
-              vec2 trailCenter = (trailP * (1.0 + uCurvature * dot(trailP, trailP))) * 0.5 + 0.5;
-              vec2 trailDelta = (uv - trailCenter) * aspect;
-              float trailRadius = length(trailDelta);
-              float trailAngle = atan(trailDelta.y, trailDelta.x);
-              float trailWarp = sin(trailAngle * 3.0 - uTime * 0.36 + trailIndex * 0.7) * 0.018
-                + sin(trailAngle * 7.0 + uTime * 0.27 + trailIndex) * 0.01;
-              float trailDistance = trailRadius - radius * (1.0 + trailWarp);
-              float trailThickness = radius * (0.072 + 0.008 * sin(trailAngle * 4.0 + trailIndex));
-              float trailMask = exp(-pow(trailDistance / trailThickness, 2.0));
-              trailMask += exp(-pow(trailDistance / (radius * 0.13), 2.0)) * 0.12;
-              float trailWave = sin(trailDistance * 760.0 + trailAngle * 5.0 - uTime * 1.2 + trailIndex * 0.9);
-              vec3 trailColor = mix(uFilmColorA, uFilmColorB, trailWave * 0.5 + 0.5);
-              color += trailColor * trailMask * uTrailStrength[i] * (0.38 + trailWave * 0.32);
-            }
 
             float scanline = 0.91 + 0.09 * sin(uv.y * uResolution.y * 3.14159265 * uScanlines + sin(uTime * 0.7) * 0.22);
             color *= scanline;
@@ -1286,21 +1221,6 @@
         context.clearRect(0, 0, diameter, diameter);
 
         const radius = circleRadius;
-        const fill = context.createRadialGradient(
-          radius - radius * 0.28,
-          radius - radius * 0.34,
-          radius * 0.04,
-          radius,
-          radius,
-          radius
-        );
-        fill.addColorStop(0, hsla(color, 0.23));
-        fill.addColorStop(0.62, hsla(color, 0.115));
-        fill.addColorStop(1, hsla(color, 0.045));
-        context.fillStyle = fill;
-        context.beginPath();
-        context.arc(radius, radius, radius - 1, 0, Math.PI * 2);
-        context.fill();
 
         context.font = `400 ${circleFontSize}px "Press Start 2P", monospace`;
         context.textAlign = 'center';
@@ -1407,8 +1327,6 @@
         complementHue.textContent = `${complement.h}° / B · +180°`;
         pairBase.setAttribute('aria-pressed', String(state.activeSide === 0));
         pairComplement.setAttribute('aria-pressed', String(state.activeSide === 1));
-        crtMaterial.uniforms.uFilmColorA.value.setStyle(colorCss(base));
-        crtMaterial.uniforms.uFilmColorB.value.setStyle(colorCss(complement));
         drawCircleTexture();
       }
 
@@ -1676,13 +1594,6 @@
 
         backgroundMaterial.uniforms.uTime.value = elapsed;
         crtMaterial.uniforms.uTime.value = elapsed;
-        crtMaterial.uniforms.uBallCenter.value.set(ball.x / viewWidth + 0.5, ball.y / viewHeight + 0.5);
-        crtMaterial.uniforms.uBallRadius.value = circleRadius / viewHeight;
-        const trailUniforms = crtMaterial.uniforms.uTrailCenters.value;
-        trailHistory.forEach((point, index) => {
-          trailUniforms[index].set(point.x / viewWidth + 0.5, point.y / viewHeight + 0.5);
-        });
-
         renderer.setRenderTarget(renderTarget);
         renderer.render(scene, camera);
         renderer.setRenderTarget(null);
